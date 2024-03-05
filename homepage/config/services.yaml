@@ -63,3 +63,18 @@
         widget:
             type: prometheus
             url: http://192.168.31.4:9090
+- Other:
+    - Calender:
+        widget:
+            type: calendar
+            firstDayInWeek: sunday # optional - defaults to monday
+            view: monthly # optional - possible values monthly, agenda
+            maxEvents: 10 # optional - defaults to 10
+            showTime: true # optional - show time for event happening today - defaults to false
+            timezone: America/Los_Angeles
+    - HomeAssistant:
+        href: http://192.168.31.4:8123
+        widget:
+            type: homeassistant
+            url: http://192.168.31.4:8123
+            key: ${HOMEPAGE_VAR_HOMEASSISTANT_KEY}
