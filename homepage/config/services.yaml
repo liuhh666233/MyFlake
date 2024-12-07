@@ -20,9 +20,9 @@
             password: ${HOMEPAGE_VAR_PVE_TOKEN}
             node: pve
     - Router:
-        href: http://192.168.31.175/
+        href: http://192.168.31.174/
         description: Router
-        ping: 192.168.31.175
+        ping: 192.168.31.174
 
 - Data:
     - NasTools:
