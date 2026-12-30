@@ -85,6 +85,7 @@
         };
         "lning@nezha" = home-manager.lib.homeManagerConfiguration {
           pkgs = mkPkgs nixpkgs "x86_64-linux";
+          extraSpecialArgs.pkgs-unstable = mkPkgs nixpkgs-unstable "x86_64-linux";
           modules = [ ./home/users/lning.nix ];
         };
       };
