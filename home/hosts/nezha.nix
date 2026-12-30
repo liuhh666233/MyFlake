@@ -63,6 +63,11 @@ let
     echo "$MSG" | "$PY" "$SELF/send_telegram.py" >/dev/null 2>&1 || true
     exit 0
   '';
+  reportViewerScript = pkgs.writeShellScript "the-one-report-viewer" ''
+    set -eu
+    exec nix develop /home/lhh/github/The-One --no-write-lock-file --command \
+      python .the-one/scripts/report_viewer/serve.py --host 0.0.0.0 --port 8765 --root /home/lhh/github/The-One
+  '';
 in
 {
   home.packages = with pkgs; [
@@ -199,6 +204,25 @@ in
     };
     Install = {
       WantedBy = [ "timers.target" ];
+    };
+  };
+
+  systemd.user.services.the-one-report-viewer = {
+    Unit = {
+      Description = "The One report viewer and scheduler";
+      After = [ "network-online.target" ];
+    };
+    Service = {
+      WorkingDirectory = "/home/lhh/github/The-One";
+      Environment = [
+        "PATH=/run/current-system/sw/bin:/home/lhh/.nix-profile/bin"
+      ];
+      ExecStart = "${reportViewerScript}";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install = {
+      WantedBy = [ "default.target" ];
     };
   };
 }
