@@ -77,6 +77,19 @@
           homeDirectory = "/Users/lhh";
           host = "lhh-macos";
         };
+        "lhh@nezha" = mkHome {
+          system = "x86_64-linux";
+          username = "lhh";
+          homeDirectory = "/home/lhh";
+          host = "nezha";
+        };
+      };
+
+      nixosConfigurations = {
+        nezha = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          modules = [ ./machines/nezha ];
+        };
       };
 
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
