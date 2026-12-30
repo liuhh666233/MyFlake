@@ -1,5 +1,23 @@
 { pkgs, ... }:
 
+let
+  nasCifsOptions = [
+    "credentials=/etc/nixos/nas-smb-credentials"
+    "uid=1000"
+    "gid=100"
+    "file_mode=0600"
+    "dir_mode=0700"
+    "iocharset=utf8"
+    "vers=3.0"
+    "x-systemd.automount"
+    "noauto"
+    "x-systemd.idle-timeout=60"
+    "x-systemd.device-timeout=5s"
+    "x-systemd.mount-timeout=5s"
+    "_netdev"
+    "nofail"
+  ];
+in
 {
   imports = [ ./hardware-configuration.nix ];
 
@@ -38,7 +56,20 @@
     "d /data/lhh 0700 lhh users -"
     "d /data/lning 0700 lning users -"
     "d /data/shared 2775 root users -"
+    "d /mnt/nas 0700 lhh users -"
   ];
+
+  fileSystems."/mnt/nas/Data" = {
+    device = "//nas-lan1.lan/Data";
+    fsType = "cifs";
+    options = nasCifsOptions;
+  };
+
+  fileSystems."/mnt/nas/personal_folder" = {
+    device = "//nas-lan1.lan/personal_folder";
+    fsType = "cifs";
+    options = nasCifsOptions;
+  };
 
   powerManagement.cpuFreqGovernor = "powersave";
   zramSwap.enable = true;
@@ -80,6 +111,7 @@
 
   environment.systemPackages = with pkgs; [
     (callPackage ../../pkgs/herdr-core.nix { })
+    cifs-utils
     curl
     dnsutils
     efibootmgr
