@@ -44,6 +44,7 @@
     isNormalUser = true;
     uid = 1000;
     home = "/home/lhh";
+    linger = true;
     extraGroups = [ "wheel" "networkmanager" ];
     shell = pkgs.fish;
     openssh.authorizedKeys.keys = [
@@ -72,6 +73,7 @@
   environment.localBinInPath = true;
 
   environment.systemPackages = with pkgs; [
+    (callPackage ../../pkgs/herdr-core.nix { })
     curl
     dnsutils
     efibootmgr
