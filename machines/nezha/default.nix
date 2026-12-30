@@ -73,16 +73,26 @@
 
   environment.systemPackages = with pkgs; [
     curl
+    dnsutils
     efibootmgr
     ethtool
     git
+    iperf3
+    mtr
+    net-tools
+    netcat
+    nmap
     nvme-cli
     parted
     pciutils
     smartmontools
+    socat
+    tcpdump
+    traceroute
     usbutils
     vim
     wget
+    whois
   ];
 
   environment.sessionVariables = {
