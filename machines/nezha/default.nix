@@ -35,6 +35,7 @@ in
   networking = {
     hostName = "nezha";
     networkmanager.enable = true;
+    firewall.allowedTCPPorts = [ 8000 ];
   };
 
   time.timeZone = "Asia/Shanghai";
