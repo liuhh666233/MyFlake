@@ -1,4 +1,4 @@
-{ lib, pkgs, pkgs-unstable, ... }:
+{ lib, pkgs, ... }:
 
 let
   tailscale-user = pkgs.writeShellScriptBin "tailscale" ''
@@ -16,9 +16,6 @@ in
     homeDirectory = "/home/lning";
     stateVersion = "24.11";
     packages = [
-      pkgs-unstable.antigravity-cli
-      pkgs-unstable.codex
-      pkgs-unstable.opencode
       tailscale-user
       pkgs.fd
       pkgs.htop
@@ -29,8 +26,17 @@ in
       pkgs.ripgrep
       pkgs.tmux
     ];
+    sessionVariables = {
+      PNPM_HOME = "$HOME/.local/share/pnpm";
+    };
+    sessionPath = [
+      "$HOME/.local/bin"
+      "$HOME/.local/share/pnpm/bin"
+      "$HOME/.local/share/pnpm"
+    ];
   };
 
+  programs.bash.enable = true;
   programs.home-manager.enable = true;
 
   systemd.user.startServices = "sd-switch";
