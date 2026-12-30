@@ -33,6 +33,12 @@
 
   services.openssh.enable = true;
   services.fstrim.enable = true;
+  services.tailscale = {
+    enable = true;
+    openFirewall = true;
+    extraSetFlags = [ "--operator=lning" ];
+  };
+
 
   powerManagement.cpuFreqGovernor = "powersave";
   zramSwap.enable = true;
