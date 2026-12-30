@@ -1,4 +1,4 @@
-{ pkgs, pkgs-unstable, ... }:
+{ pkgs, ... }:
 
 {
   imports = [ ./hardware-configuration.nix ];
@@ -33,12 +33,6 @@
 
   services.openssh.enable = true;
   services.fstrim.enable = true;
-  services.tailscale = {
-    enable = true;
-    openFirewall = true;
-    extraSetFlags = [ "--operator=lning" ];
-  };
-
 
   powerManagement.cpuFreqGovernor = "powersave";
   zramSwap.enable = true;
@@ -60,19 +54,8 @@
   users.users.lning = {
     isNormalUser = true;
     home = "/home/lning";
+    linger = true;
     extraGroups = [ "networkmanager" ];
-    packages = [
-      pkgs-unstable.codex
-      pkgs-unstable.opencode
-      pkgs.fd
-      pkgs.htop
-      pkgs.jq
-      pkgs.nodejs
-      pkgs.pnpm
-      pkgs.python3
-      pkgs.ripgrep
-      pkgs.tmux
-    ];
   };
 
   security.sudo.extraRules = [{
