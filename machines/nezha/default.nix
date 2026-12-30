@@ -56,6 +56,9 @@
     home = "/home/lning";
     linger = true;
     extraGroups = [ "networkmanager" ];
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH8sbhXGQsyI/GvdV8ddcxM/YjeuiDhf4pYN68xLhch5 baining4411@gmail.com"
+    ];
   };
 
   security.sudo.extraRules = [{
