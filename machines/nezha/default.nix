@@ -34,6 +34,12 @@
   services.openssh.enable = true;
   services.fstrim.enable = true;
 
+  systemd.tmpfiles.rules = [
+    "d /data/lhh 0700 lhh users -"
+    "d /data/lning 0700 lning users -"
+    "d /data/shared 2775 root users -"
+  ];
+
   powerManagement.cpuFreqGovernor = "powersave";
   zramSwap.enable = true;
 

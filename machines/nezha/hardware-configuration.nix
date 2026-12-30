@@ -20,6 +20,12 @@
     options = [ "fmask=0077" "dmask=0077" ];
   };
 
+  fileSystems."/data" = {
+    device = "/dev/disk/by-uuid/4360c8d3-8a54-45b7-960b-2a9896abdbec";
+    fsType = "ext4";
+    options = [ "noatime" "nofail" ];
+  };
+
   swapDevices = [ ];
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
