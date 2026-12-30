@@ -88,6 +88,7 @@
       nixosConfigurations = {
         nezha = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
+          specialArgs.pkgs-unstable = mkPkgs nixpkgs-unstable "x86_64-linux";
           modules = [ ./machines/nezha ];
         };
       };

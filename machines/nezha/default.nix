@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, pkgs-unstable, ... }:
 
 {
   imports = [ ./hardware-configuration.nix ];
@@ -51,6 +51,24 @@
     ];
   };
 
+  users.users.lning = {
+    isNormalUser = true;
+    home = "/home/lning";
+    extraGroups = [ "networkmanager" ];
+    packages = [
+      pkgs-unstable.codex
+      pkgs-unstable.opencode
+      pkgs.fd
+      pkgs.htop
+      pkgs.jq
+      pkgs.nodejs
+      pkgs.pnpm
+      pkgs.python3
+      pkgs.ripgrep
+      pkgs.tmux
+    ];
+  };
+
   security.sudo.extraRules = [{
     users = [ "lhh" ];
     commands = [{
@@ -58,6 +76,8 @@
       options = [ "NOPASSWD" ];
     }];
   }];
+
+  environment.localBinInPath = true;
 
   environment.systemPackages = with pkgs; [
     curl
