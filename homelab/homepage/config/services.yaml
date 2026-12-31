@@ -1,4 +1,6 @@
 ---
+# NOTE: Historical reference only; live Homepage is synced via homelab-mcp
+# from ~/.config/homelab-mcp/inventory.yaml (secrets kept out of git).
 # For configuration options and examples, please see:
 # https://gethomepage.dev/latest/configs/services
 
