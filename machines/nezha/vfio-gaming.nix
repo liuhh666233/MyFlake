@@ -75,6 +75,71 @@ in
         runAsRoot = true;
         swtpm.enable = true;
       };
+      hooks.qemu."10-win-dnf-perf" = pkgs.writeShellScript "win-dnf-perf-hook" ''
+        set -euo pipefail
+        export PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.gnused ]}:$PATH"
+
+        DOMAIN="''${1:-}"
+        EVENT="''${2:-}"
+        PHASE="''${3:-}"
+
+        [ "$DOMAIN" = "win-dnf" ] || exit 0
+
+        VM_CPUS="2 3 4 5 6 7 10 11 12 13 14 15"
+        HUGE_DIR="/sys/kernel/mm/hugepages/hugepages-2048kB"
+
+        restore_cpu() {
+          for c in $VM_CPUS; do
+            gov="/sys/devices/system/cpu/cpu$c/cpufreq/scaling_governor"
+            epp="/sys/devices/system/cpu/cpu$c/cpufreq/energy_performance_preference"
+            [ -w "$gov" ] && echo powersave > "$gov" || true
+            [ -w "$epp" ] && echo balance_performance > "$epp" || true
+          done
+        }
+
+        if [ "$EVENT" = "prepare" ] && [ "$PHASE" = "begin" ]; then
+          xml="$(cat)"
+          mem_kib="$(printf '%s\n' "$xml" | sed -n "s|.*<memory[^>]*unit=['\"]KiB['\"][^>]*>\([0-9][0-9]*\)</memory>.*|\1|p" | sed -n '1p' || true)"
+          [ -n "$mem_kib" ] || mem_kib=25165824
+          pages=$((mem_kib / 2048))
+
+          for c in $VM_CPUS; do
+            gov="/sys/devices/system/cpu/cpu$c/cpufreq/scaling_governor"
+            [ -w "$gov" ] && echo performance > "$gov" || true
+          done
+
+          if [ -w "$HUGE_DIR/nr_hugepages" ]; then
+            allocated=0
+            for _ in 1 2 3 4 5; do
+              free_pages="$(cat "$HUGE_DIR/free_hugepages" 2>/dev/null || echo 0)"
+              if [ "$free_pages" -ge "$pages" ]; then
+                allocated=1
+                break
+              fi
+              sync || true
+              echo 3 > /proc/sys/vm/drop_caches || true
+              [ -w /proc/sys/vm/compact_memory ] && echo 1 > /proc/sys/vm/compact_memory || true
+              echo "$pages" > "$HUGE_DIR/nr_hugepages" || true
+              sleep 0.5
+              free_pages="$(cat "$HUGE_DIR/free_hugepages" 2>/dev/null || echo 0)"
+              if [ "$free_pages" -ge "$pages" ]; then
+                allocated=1
+                break
+              fi
+            done
+            if [ "$allocated" -ne 1 ]; then
+              free_pages="$(cat "$HUGE_DIR/free_hugepages" 2>/dev/null || echo 0)"
+              echo "win-dnf-perf-hook: failed to allocate $pages hugepages (free=$free_pages)" >&2
+              echo 0 > "$HUGE_DIR/nr_hugepages" || true
+              restore_cpu
+              exit 1
+            fi
+          fi
+        elif [ "$EVENT" = "release" ] && [ "$PHASE" = "end" ]; then
+          [ -w "$HUGE_DIR/nr_hugepages" ] && echo 0 > "$HUGE_DIR/nr_hugepages" || true
+          restore_cpu
+        fi
+      '';
     };
 
     users.users.lhh.extraGroups = [
