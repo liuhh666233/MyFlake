@@ -68,6 +68,243 @@ let
     exec nix develop /home/lhh/github/The-One --no-write-lock-file --command \
       python .the-one/scripts/report_viewer/serve.py --host 0.0.0.0 --port 8765 --root /home/lhh/github/The-One
   '';
+
+  watchdogPython = pkgs.python3.withPackages (p: [
+    p.pyyaml
+    p.click
+  ]);
+
+  homelabWatchdogScript = pkgs.writeScript "homelab-watchdog" ''
+    #!${watchdogPython}/bin/python3
+    from __future__ import annotations
+
+    import json
+    import re
+    import socket
+    import ssl
+    import subprocess
+    import urllib.error
+    import urllib.request
+    from pathlib import Path
+    from typing import Any
+
+    import yaml
+
+    CONFIG_DIR = Path.home() / ".config" / "homelab-mcp"
+    STATE_PATH = Path.home() / ".local" / "state" / "homelab-watchdog" / "state.json"
+    NOTIFY_SCRIPT = Path("/home/lhh/github/The-One/.claude/skills/the-one/skills/telegram-notify/scripts/send_telegram_notify.py")
+    PYTHON_BIN = "${watchdogPython}/bin/python3"
+
+
+    def load_yaml(path: Path) -> dict[str, Any]:
+        if not path.is_file():
+            return {}
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+
+
+    def check_nut(host: str, port: int, ups_name: str) -> dict[str, Any]:
+        try:
+            with socket.create_connection((host, port), timeout=3.0) as sock:
+                sock.settimeout(3.0)
+                sock.sendall(f"LIST VAR {ups_name}\n".encode("ascii"))
+                chunks = []
+                while True:
+                    data = sock.recv(4096)
+                    if not data:
+                        break
+                    chunks.append(data)
+                    if b"END LIST VAR" in b"".join(chunks):
+                        break
+                try:
+                    sock.sendall(b"LOGOUT\n")
+                except OSError:
+                    pass
+        except OSError as exc:
+            return {"ok": False, "status": "UNREACHABLE", "error": type(exc).__name__}
+
+        raw = b"".join(chunks).decode("utf-8", errors="replace")
+        vars_map: dict[str, str] = {}
+        for line in raw.splitlines():
+            m = re.match(r'^VAR\s+\S+\s+(\S+)\s+"(.*)"$', line.strip())
+            if m:
+                vars_map[m.group(1)] = m.group(2)
+        if not vars_map:
+            return {"ok": False, "status": "EMPTY"}
+        status = vars_map.get("ups.status", "")
+        return {
+            "ok": "OL" in status.split(),
+            "status": status,
+            "battery_charge": vars_map.get("battery.charge"),
+            "battery_runtime": vars_map.get("battery.runtime"),
+        }
+
+
+    def check_host(ip: str, tcp_port: int | None) -> bool:
+        if tcp_port is not None:
+            try:
+                with socket.create_connection((ip, tcp_port), timeout=2.0):
+                    return True
+            except OSError:
+                return False
+        proc = subprocess.run(
+            ["/run/current-system/sw/bin/ping", "-c", "1", "-W", "2", ip],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        return proc.returncode == 0
+
+
+    def check_openclash_group(controller_url: str, secret: str, group: str = "ResExit-Auto") -> str | None:
+        url = f"{controller_url.rstrip('/')}/proxies/{group}"
+        headers = {"Authorization": f"Bearer {secret}"} if secret else {}
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                now = body.get("now")
+                return str(now) if now else None
+        except Exception:
+            return None
+
+
+    def probe_http(url: str) -> bool:
+        ctx = ssl.create_default_context()
+        req = urllib.request.Request(url, headers={"User-Agent": "homelab-watchdog/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
+                return 200 <= resp.status < 400
+        except urllib.error.HTTPError as exc:
+            return 200 <= exc.code < 400
+        except Exception:
+            return False
+
+
+    def notify(lines: list[str]) -> None:
+        if not lines or not NOTIFY_SCRIPT.is_file():
+            return
+        msg = "\n".join(lines)
+        subprocess.run(
+            [PYTHON_BIN, str(NOTIFY_SCRIPT), "--title", "Homelab 监控", "--message", msg],
+            capture_output=True,
+            text=True,
+            timeout=35,
+            check=False,
+        )
+
+
+    def main() -> None:
+        inv = load_yaml(CONFIG_DIR / "inventory.yaml")
+        secrets = load_yaml(CONFIG_DIR / "secrets.yaml")
+        nut_cfg = inv.get("nut") or {}
+        oc_cfg = inv.get("openclash") or {}
+        oc_secret = ((secrets.get("openclash") or {}).get("secret")) or ""
+
+        core_names = {"openwrt", "nas-lan1", "pve", "ap"}
+        hosts = [h for h in (inv.get("hosts") or []) if h.get("name") in core_names]
+
+        ups_res = check_nut(
+            str(nut_cfg.get("host", "192.168.31.137")),
+            int(nut_cfg.get("port", 3493)),
+            str(nut_cfg.get("ups_name", "ups0")),
+        )
+        host_ok = {h["name"]: check_host(str(h["ip"]), h.get("check_tcp_port")) for h in hosts}
+        res_exit_now = check_openclash_group(
+            str(oc_cfg.get("controller_url", "http://192.168.31.1:9090")),
+            str(oc_secret),
+            "ResExit-Auto",
+        )
+        probes = {
+            "google": probe_http(str(oc_cfg.get("normal_probe_url", "https://www.google.com/generate_204"))),
+            "ai": probe_http(str(oc_cfg.get("ai_probe_url", "https://ipwho.is/"))),
+        }
+
+        first_run = not STATE_PATH.is_file()
+        prev: dict[str, Any] = {}
+        if not first_run:
+            try:
+                prev = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                prev = {}
+                first_run = True
+
+        host_fails = dict(prev.get("host_fails") or {})
+        host_alerted = dict(prev.get("host_alerted") or {})
+        probe_fails = dict(prev.get("probe_fails") or {})
+        probe_alerted = dict(prev.get("probe_alerted") or {})
+        alerts: list[str] = []
+
+        # 1. UPS (immediate edge trigger)
+        prev_ups_ok = prev.get("ups_ok", True)
+        if not first_run:
+            if not ups_res["ok"] and prev_ups_ok:
+                alerts.append(
+                    f"⚠️ UPS 异常: status={ups_res['status']}, "
+                    f"电量={ups_res.get('battery_charge')}%, "
+                    f"续航={ups_res.get('battery_runtime')}s"
+                )
+            elif ups_res["ok"] and not prev_ups_ok:
+                alerts.append(
+                    f"✅ UPS 已恢复供电: status={ups_res['status']}, "
+                    f"电量={ups_res.get('battery_charge')}%"
+                )
+
+        # 2. Core hosts (2 consecutive fails to alert)
+        for name, ok in host_ok.items():
+            if ok:
+                host_fails[name] = 0
+                if not first_run and host_alerted.get(name):
+                    alerts.append(f"✅ 主机恢复: {name}")
+                host_alerted[name] = False
+            else:
+                host_fails[name] = int(host_fails.get(name, 0)) + 1
+                if not first_run and host_fails[name] >= 2 and not host_alerted.get(name):
+                    alerts.append(f"⚠️ 主机连续 {host_fails[name]} 次离线: {name}")
+                    host_alerted[name] = True
+
+        # 3. OpenClash ResExit-Auto node switch
+        prev_exit = prev.get("res_exit_now")
+        if not first_run and res_exit_now and prev_exit and res_exit_now != prev_exit:
+            alerts.append(f"🔀 ResExit-Auto 切换: {prev_exit} → {res_exit_now}")
+
+        # 4. Exit probes (2 consecutive fails to alert)
+        for pname, ok in probes.items():
+            if ok:
+                probe_fails[pname] = 0
+                if not first_run and probe_alerted.get(pname):
+                    alerts.append(f"✅ 出口探测恢复: {pname}")
+                probe_alerted[pname] = False
+            else:
+                probe_fails[pname] = int(probe_fails.get(pname, 0)) + 1
+                if not first_run and probe_fails[pname] >= 2 and not probe_alerted.get(pname):
+                    alerts.append(f"⚠️ 出口探测连续 {probe_fails[pname]} 次失败: {pname}")
+                    probe_alerted[pname] = True
+
+        new_state = {
+            "ups": ups_res,
+            "ups_ok": ups_res["ok"],
+            "hosts": host_ok,
+            "host_fails": host_fails,
+            "host_alerted": host_alerted,
+            "res_exit_now": res_exit_now if res_exit_now is not None else prev_exit,
+            "probes": probes,
+            "probe_fails": probe_fails,
+            "probe_alerted": probe_alerted,
+        }
+        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STATE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(new_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(STATE_PATH)
+
+        if alerts:
+            notify(alerts)
+
+
+    if __name__ == "__main__":
+        main()
+  '';
 in
 {
   home.packages = with pkgs; [
@@ -223,6 +460,34 @@ in
     };
     Install = {
       WantedBy = [ "default.target" ];
+    };
+  };
+
+  systemd.user.services.homelab-watchdog = {
+    Unit = {
+      Description = "Edge-triggered homelab health watchdog (Telegram alerts)";
+      After = [ "network-online.target" ];
+    };
+    Service = {
+      Type = "oneshot";
+      Environment = [
+        "PATH=/run/current-system/sw/bin:/home/lhh/.nix-profile/bin"
+      ];
+      ExecStart = "${homelabWatchdogScript}";
+    };
+  };
+
+  systemd.user.timers.homelab-watchdog = {
+    Unit = {
+      Description = "Run homelab watchdog every 5 minutes";
+    };
+    Timer = {
+      OnBootSec = "2m";
+      OnUnitActiveSec = "5m";
+      Persistent = true;
+    };
+    Install = {
+      WantedBy = [ "timers.target" ];
     };
   };
 }

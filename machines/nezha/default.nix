@@ -35,7 +35,7 @@ in
   networking = {
     hostName = "nezha";
     networkmanager.enable = true;
-    firewall.allowedTCPPorts = [ 8000 8090 8765 8898 ];
+    firewall.allowedTCPPorts = [ 8000 8090 8765 8898 8989 ];
   };
 
   time.timeZone = "Asia/Shanghai";
@@ -52,6 +52,44 @@ in
 
   services.openssh.enable = true;
   services.fstrim.enable = true;
+
+  services.tailscale = {
+    enable = true;
+    port = 41641;
+    openFirewall = true;
+    useRoutingFeatures = "server";
+  };
+
+  services.iperf3 = {
+    enable = true;
+    port = 5201;
+    openFirewall = true;
+  };
+
+  services.librespeed = {
+    enable = true;
+    downloadIPDB = false;
+    frontend = {
+      enable = true;
+      useNginx = false;
+      contactEmail = "lhh@nezha.lan";
+      pageTitle = "Nezha 2.5G Speedtest";
+      servers = [
+        {
+          name = "Nezha 2.5GbE";
+          server = "//192.168.31.139:8989";
+          dlURL = "backend/garbage";
+          ulURL = "backend/empty";
+          pingURL = "backend/empty";
+          getIpURL = "backend/getIP";
+        }
+      ];
+    };
+    settings = {
+      bind_address = "0.0.0.0";
+      listen_port = 8989;
+    };
+  };
 
   services.beszel.hub = {
     enable = true;
