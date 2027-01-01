@@ -35,7 +35,7 @@ in
   networking = {
     hostName = "nezha";
     networkmanager.enable = true;
-    firewall.allowedTCPPorts = [ 8000 8765 8898 ];
+    firewall.allowedTCPPorts = [ 8000 8090 8765 8898 ];
   };
 
   time.timeZone = "Asia/Shanghai";
@@ -52,6 +52,23 @@ in
 
   services.openssh.enable = true;
   services.fstrim.enable = true;
+
+  services.beszel.hub = {
+    enable = true;
+    host = "0.0.0.0";
+    port = 8090;
+  };
+
+  services.beszel.agent = {
+    enable = true;
+    openFirewall = false;
+    smartmon.enable = true;
+    environment = {
+      LISTEN = "127.0.0.1:45876";
+      EXTRA_FILESYSTEMS = "/data";
+    };
+    environmentFile = "/etc/beszel/agent.env";
+  };
 
   systemd.tmpfiles.rules = [
     "d /data/lhh 0700 lhh users -"
