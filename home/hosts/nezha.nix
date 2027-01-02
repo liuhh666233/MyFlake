@@ -374,11 +374,11 @@ in
 
   systemd.user.services.accounting-dashboard = {
     Unit = {
-      Description = "Personal accounting dashboard static HTTP server";
+      Description = "Personal accounting Ledger Studio v3 & Shortcuts API server";
       After = [ "network-online.target" ];
     };
     Service = {
-      ExecStart = "${pkgs.python3}/bin/python3 -m http.server 8898 --bind 0.0.0.0 --directory /data/lhh/accounting";
+      ExecStart = "${pkgs.python3}/bin/python3 /home/lhh/github/The-One/.the-one/research/personal-finance-tools/scripts/accounting_server.py --host 0.0.0.0 --port 8898 --dir /data/lhh/accounting --db /data/lhh/accounting/ledger.db --token-file /home/lhh/.config/accounting/api-token";
       Restart = "on-failure";
       RestartSec = 5;
     };
