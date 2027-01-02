@@ -5,6 +5,7 @@ let
     beautifulsoup4
     lxml
     openpyxl
+    pyyaml
   ]);
 
   mealTrackerMaintenance = pkgs.writeShellScript "meal-energy-tracker-maintenance" ''
@@ -44,20 +45,16 @@ let
 
     if echo "$OUT" | grep -q "新增 0 期"; then
       "$PY" "$SELF/snapshot_assets.py" --db "$DB" >>"$LOG" 2>&1 || true
-      "$PY" "$SELF/build_dashboard.py" >>"$LOG" 2>&1 || true
+      "$PY" "$SELF/build_dashboard.py" --db "$DB" --out "$OUT_DIR/dashboard.html" >>"$LOG" 2>&1 || true
       echo "$(date '+%F %T') 无新账单，已刷新快照与看板"
       exit 0
     fi
 
-    "$PY" "$SELF/merge_ledger.py" --db "$DB" >>"$LOG" 2>&1 || true
-    "$PY" "$SELF/backfill_type.py" --db "$DB" >>"$LOG" 2>&1 || true
-    "$PY" "$SELF/classify_income.py" --db "$DB" >>"$LOG" 2>&1 || true
-    "$PY" "$SELF/analyze_ledger.py" --db "$DB" --out "$OUT_DIR" >>"$LOG" 2>&1 || true
+    "$PY" "$SELF/ledger_v2.py" run-all --db "$DB" >>"$LOG" 2>&1 || true
     "$PY" "$SELF/refresh_subscriptions.py" --db "$DB" >>"$LOG" 2>&1 || true
     "$PY" "$SELF/refresh_claims.py" --db "$DB" >>"$LOG" 2>&1 || true
-    "$PY" "$SELF/prepare_icost_import.py" --db "$DB" --out "$OUT_DIR" >>"$LOG" 2>&1 || true
     "$PY" "$SELF/snapshot_assets.py" --db "$DB" >>"$LOG" 2>&1 || true
-    "$PY" "$SELF/build_dashboard.py" >>"$LOG" 2>&1 || true
+    "$PY" "$SELF/build_dashboard.py" --db "$DB" --out "$OUT_DIR/dashboard.html" >>"$LOG" 2>&1 || true
 
     MSG=$(printf "信用卡账单(IMAP) %s\n%s" "$(date '+%F %H:%M')" "$OUT")
     echo "$MSG" | "$PY" "$SELF/send_telegram.py" >/dev/null 2>&1 || true
